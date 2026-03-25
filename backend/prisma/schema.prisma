@@ -1,0 +1,139 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum PresentationStatus {
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum JobStatus {
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum FileType {
+  PPT
+  PDF
+}
+
+enum ChartSourceType {
+  PROMPT
+  FILE
+}
+
+model User {
+  id            String         @id @default(uuid())
+  // Defaults are required so `prisma db push` can add non-null columns
+  // to an existing dev DB without forcing a full reset.
+  firstName    String         @default("")
+  lastName     String         @default("")
+  mobile       String         @default("")
+  email         String         @unique
+  password     String         @default("")
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @default(now()) @updatedAt
+  presentations Presentation[]
+  usageLogs     UsageLog[]
+  charts        UserChart[]
+}
+
+model Presentation {
+  id          String             @id @default(cuid())
+  userId      String
+  templateId  String?
+  /** Denormalized key (e.g. clementa, gammaDefault). Set at creation so theme works even if template FK is null. */
+  templateKey String?
+  title       String
+  prompt      String
+  status      PresentationStatus @default(PROCESSING)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  template    Template?          @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  slides      Slide[]
+  jobs        Job[]
+  files       File[]
+}
+
+model Slide {
+  id             String       @id @default(cuid())
+  presentationId String
+  title          String
+  content        Json
+  order          Int
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  presentation   Presentation @relation(fields: [presentationId], references: [id], onDelete: Cascade)
+
+  @@unique([presentationId, order])
+}
+
+model Job {
+  id             String        @id @default(cuid())
+  presentationId String
+  jobType        String
+  status         JobStatus     @default(QUEUED)
+  startedAt      DateTime?
+  completedAt    DateTime?
+  error          String?
+  resultJson     Json?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  presentation   Presentation  @relation(fields: [presentationId], references: [id], onDelete: Cascade)
+}
+
+model Template {
+  id            String         @id @default(cuid())
+  name          String
+  theme         Json
+  createdAt     DateTime       @default(now())
+  presentations Presentation[]
+}
+
+model File {
+  id             String       @id @default(cuid())
+  presentationId String
+  fileUrl        String
+  fileType       FileType
+  version        Int          @default(1)
+  fileSize       Int?
+  createdAt      DateTime     @default(now())
+  presentation   Presentation @relation(fields: [presentationId], references: [id], onDelete: Cascade)
+}
+
+model UsageLog {
+  id         String   @id @default(cuid())
+  userId     String
+  tokensUsed Int      @default(0)
+  apiCalls   Int      @default(0)
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserChart {
+  id           String          @id @default(cuid())
+  userId       String
+  title        String
+  chartType    String
+  chartData    Json
+  sourceType   ChartSourceType @default(PROMPT)
+  sourceName   String?
+  inputSummary String?
+  createdAt    DateTime        @default(now())
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
